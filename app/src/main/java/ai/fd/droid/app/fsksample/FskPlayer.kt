@@ -6,52 +6,53 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.util.Log
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
  * codeをFSK変調した音声として再生するプレイヤー。
  *
- * 再生中に新しい呼び出しがあった場合は拒否する(排他制御)。
+ * 解放は不要で、生成後いつでも [play] を呼べる。同じインスタンスで同時に再生できるのは
+ * 1つだけで、再生中の呼び出しは拒否される。
  *
- * boostVolume が true の場合、STREAM_MUSIC の音量を最大に設定したまま
- * 維持し、再生ごとに元の音量へ戻すことはしない。
+ * [boostVolume] が true の場合、再生のたびに STREAM_MUSIC の音量を最大に設定する。
+ * 再生後に元の音量へは戻さない。
  */
 class FskPlayer(
     private val audioManager: AudioManager,
     private val boostVolume: Boolean = true,
 ) {
-    private val isPlaying = AtomicBoolean(false)
-    private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    private val playLock = Mutex()
 
-    /** @return 再生を受け付けたら true、既に再生中で拒否した場合は false */
-    fun play(code: Int): Boolean {
-        if (!isPlaying.compareAndSet(false, true)) {
+    /**
+     * codeを再生し、再生が終わるまで中断する。
+     *
+     * 再生した場合は true を返す。再生に失敗した場合もログを出して true を返す。
+     * 既に再生中の場合は再生せずに false を返す。
+     *
+     * 呼び出し元のコルーチンがキャンセルされると、送信は途中で停止する。
+     */
+    suspend fun play(code: Int): Boolean {
+        if (!playLock.tryLock()) {
             Log.d(TAG, "Ignored play(code=$code): another playback is in progress")
             return false
         }
-        scope.launch {
-            try {
-                playInternal(code)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to play FSK sound (code=$code)", e)
-            } finally {
-                isPlaying.set(false)
-            }
+        try {
+            withContext(Dispatchers.IO) { playInternal(code) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to play FSK sound (code=$code)", e)
+        } finally {
+            playLock.unlock()
         }
         return true
     }
 
     private suspend fun playInternal(code: Int) {
-        // 信号生成はsin()を大量に呼ぶためバックグラウンドスレッドで行う
         val soundData = FskSignalGenerator.generate(code)
         if (boostVolume) {
             val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -92,10 +93,6 @@ class FskPlayer(
         } finally {
             track.release()
         }
-    }
-
-    fun release() {
-        scope.cancel()
     }
 
     private companion object {
