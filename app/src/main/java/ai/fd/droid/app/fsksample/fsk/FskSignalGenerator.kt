@@ -1,4 +1,4 @@
-package ai.fd.droid.app.fsksample
+package ai.fd.droid.app.fsksample.fsk
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

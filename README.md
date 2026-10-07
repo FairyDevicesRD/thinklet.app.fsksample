@@ -35,7 +35,7 @@ FSKは、送りたいビットを電圧レベルではなく2種類の周波数(
 - 各送信の前後にキャリア(HIGH周波数の無変調区間)を付与する(前40ms、後5ms)。受信側の復調器がデータ開始前に安定するための区間
 - 端末のメディア音量は最大に設定したうえで送信する
 
-実装は [FskSignalGenerator.kt](app/src/main/java/ai/fd/droid/app/fsksample/FskSignalGenerator.kt) を参照。
+実装は [FskSignalGenerator.kt](app/src/main/java/ai/fd/droid/app/fsksample/fsk/FskSignalGenerator.kt) を参照。
 
 送信時はメディア音量を最大にしているが、それでもイヤホンジャックの出力振幅は小さい。受信側では、振幅が小さいとしきい値付近のノイズでエッジが揺れ、ビット誤りが起きる。1codeあたり5回繰り返して送信し、受信側で多数決判定(後述)を行うことで、このビット誤りを吸収している。この方式は実際のデモ運用で、ノイズによる誤りを安定して排除できることを確認済み。
 

@@ -1,7 +1,10 @@
 package ai.fd.droid.app.fsksample
 
+import ai.fd.droid.app.fsksample.fsk.FskPlayResult
+import ai.fd.droid.app.fsksample.fsk.FskPlayer
 import android.app.Application
 import android.media.AudioManager
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,7 +24,19 @@ class FskSampleViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun send(code: Int) {
         viewModelScope.launch {
-            message = if (fskPlayer.play(code)) null else "再生中です"
+            message =
+                when (val result = fskPlayer.play(code)) {
+                    FskPlayResult.Played -> null
+                    FskPlayResult.Busy -> "再生中です"
+                    is FskPlayResult.Failed -> {
+                        Log.e(TAG, "Failed to play FSK sound (code=$code)", result.cause)
+                        "送信に失敗しました"
+                    }
+                }
         }
+    }
+
+    private companion object {
+        const val TAG = "FskSampleViewModel"
     }
 }
