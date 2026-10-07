@@ -28,9 +28,12 @@ class FskPlayer(
     /**
      * [code]をFSK変調して再生し、再生が終わるまで中断する。
      *
+     * [code]は0〜255で、範囲外の場合は [IllegalArgumentException] を投げる。
+     *
      * この関数はキャンセル可能で、キャンセルされると送信は途中で停止する。
      */
     suspend fun play(code: Int): FskPlayResult {
+        require(code in 0..255) { "code must be 0..255 (was $code)" }
         if (!playLock.tryLock()) {
             return FskPlayResult.Busy
         }
