@@ -18,12 +18,16 @@ import kotlin.math.roundToInt
  *
  * [boostVolume] が true の場合、再生のたびに STREAM_MUSIC の音量を最大に設定する。
  * 再生後に元の音量へは戻さない。
+ *
+ * [config] で信号のパラメータを指定する。
  */
 class FskPlayer(
     private val audioManager: AudioManager,
     private val boostVolume: Boolean = true,
+    private val config: FskConfig = FskConfig(),
 ) {
     private val playLock = Mutex()
+    private val generator = FskSignalGenerator(config)
 
     /**
      * [code]をFSK変調して再生し、再生が終わるまで中断する。
@@ -45,7 +49,7 @@ class FskPlayer(
     }
 
     private suspend fun playInternal(code: Int): FskPlayResult {
-        val soundData = FskSignalGenerator.generate(code)
+        val soundData = generator.generate(code)
         if (boostVolume) {
             val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             val targetVolume = (maxVolume * VOLUME_RATIO).roundToInt().coerceIn(0, maxVolume)
@@ -67,7 +71,7 @@ class FskPlayer(
                     .setAudioFormat(
                         AudioFormat.Builder()
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(FskSignalGenerator.SAMPLE_RATE)
+                            .setSampleRate(config.sampleRate)
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build()
                     )
@@ -93,7 +97,7 @@ class FskPlayer(
             // 再生完了まで待つ。durationMsは推定値でしかなくオーディオHAL側の出力開始遅延を
             // 考慮していないため、安全マージンを載せて確実に再生完了してから次のplay()を
             // 受け付けるようにする。
-            val durationMs = soundData.size / 2L * 1000L / FskSignalGenerator.SAMPLE_RATE
+            val durationMs = soundData.size / 2L * 1000L / config.sampleRate
             delay(durationMs + PLAYBACK_MARGIN_MS)
             return FskPlayResult.Played
         } finally {

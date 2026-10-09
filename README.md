@@ -32,7 +32,7 @@ FSKは、送りたいビットを電圧レベルではなく2種類の周波数(
 - ボーレート: 1225bps
 - 周波数: HIGH=7350Hz(bit=1) / LOW=4900Hz(bit=0)
 - 1つのcodeにつき、10bitのUARTフレームを5回連続で送信する
-- 各送信の前後にキャリア(HIGH周波数の無変調区間)を付与する(前40ms、後5ms)。受信側の復調器がデータ開始前に安定するための区間
+- 各送信の前にキャリア(HIGH周波数の無変調区間)を40ms付与する。受信側の復調器がデータ開始前に安定するための区間
 - 端末のメディア音量は最大に設定したうえで送信する
 
 実装は [FskSignalGenerator.kt](app/src/main/java/ai/fd/droid/app/fsksample/fsk/FskSignalGenerator.kt) を参照。
@@ -57,11 +57,14 @@ THINKLETのUSB-Cポートは、充電と有線データ通信を同時には使�
 
 受信側は、以下のパラメータを送信側と一致させる必要がある。
 
-| 項目 | 値 | 送信側 (FskSignalGenerator.kt) | 受信側 (SoftModem.h) |
+| 項目 | 値 | 送信側 (FskConfig.kt) | 受信側 (SoftModem.h) |
 |---|---|---|---|
-| ボーレート | 1225 bps | `BAUD` | `SOFT_MODEM_BAUD_RATE` |
-| 低域周波数 (bit=0) | 4900 Hz | `FREQ_LOW` | `SOFT_MODEM_LOW_FREQ` |
-| 高域周波数 (bit=1) | 7350 Hz | `FREQ_HIGH` | `SOFT_MODEM_HIGH_FREQ` |
+| ボーレート | 1225 bps | `baudRate` | `SOFT_MODEM_BAUD_RATE` |
+| 低域周波数 (bit=0) | 4900 Hz | `lowFrequencyHz` | `SOFT_MODEM_LOW_FREQ` |
+| 高域周波数 (bit=1) | 7350 Hz | `highFrequencyHz` | `SOFT_MODEM_HIGH_FREQ` |
+| フレーム繰り返し回数 | 5 回 | `frameRepeatCount` | ― (※) |
+
+※ 繰り返し回数はSoftModemの設定ではなく、受信側アプリケーションの多数決判定(後述)の単位と一致させる。
 
 ### 多数決判定
 

@@ -7,14 +7,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * 1バイトのcodeをUARTフレーム(start+8bit+stop=10bit)で5回繰り返したフレームの
+ * 1バイトのcodeをUARTフレーム(start+8bit+stop=10bit)で繰り返したフレームの
  * FSK変調済みPCM(16bit mono)を生成する。
  */
-object FskSignalGenerator {
-    const val SAMPLE_RATE = 44100
-    const val BAUD = 1225
-    const val FREQ_HIGH = 7350.0
-    const val FREQ_LOW = 4900.0
+class FskSignalGenerator(private val config: FskConfig = FskConfig()) {
 
     /**
      * [code]をFSK変調したPCMを生成する。
@@ -23,17 +19,16 @@ object FskSignalGenerator {
      */
     fun generate(code: Int): ByteArray {
         require(code in 0..255) { "code must be 0..255 (was $code)" }
-        val spb = SAMPLE_RATE / BAUD // 36 samples/bit
-        val preCarrierSamples = SAMPLE_RATE * 40 / 1000 // 40ms
-        val postCarrierSamples = SAMPLE_RATE * 5 / 1000 // 5ms
-        val dataSamples = 10 * 5 * spb // 10bit(UART) x 5回
-        val totalSamples = preCarrierSamples + dataSamples + postCarrierSamples
+        val samplesPerBit = config.sampleRate / config.baudRate
+        val preCarrierSamples = config.sampleRate * config.preCarrierMillis / 1000
+        val dataSamples = UART_FRAME_BITS * config.frameRepeatCount * samplesPerBit
+        val totalSamples = preCarrierSamples + dataSamples
 
         val buf = ByteBuffer.allocate(totalSamples * 2).order(ByteOrder.LITTLE_ENDIAN)
         var phase = 0.0
 
         fun pushSamples(freq: Double, count: Int) {
-            val inc = 2.0 * PI * freq / SAMPLE_RATE
+            val inc = 2.0 * PI * freq / config.sampleRate
             repeat(count) {
                 buf.putShort((sin(phase) * Short.MAX_VALUE).roundToInt().toShort())
                 phase += inc
@@ -41,17 +36,27 @@ object FskSignalGenerator {
             phase %= 2.0 * PI
         }
 
-        pushSamples(FREQ_HIGH, preCarrierSamples)
-        repeat(5) {
+        pushSamples(config.highFrequencyHz, preCarrierSamples)
+        repeat(config.frameRepeatCount) {
             // UART: start(0) + 8 data bits LSB first + stop(1)
-            var bitPattern = code shl 1 or 0x200
-            repeat(10) {
-                pushSamples(if ((bitPattern and 1) != 0) FREQ_HIGH else FREQ_LOW, spb)
+            var bitPattern = code shl 1 or STOP_BIT
+            repeat(UART_FRAME_BITS) {
+                val freq = if ((bitPattern and 1) != 0) config.highFrequencyHz else config.lowFrequencyHz
+                pushSamples(freq, samplesPerBit)
                 bitPattern = bitPattern ushr 1
             }
         }
-        pushSamples(FREQ_HIGH, postCarrierSamples)
+        check(!buf.hasRemaining()) { "generated ${buf.position()} of ${buf.capacity()} bytes" }
 
         return buf.array()
+    }
+
+    private companion object {
+        // UARTフレームの構成。start 1 + data 8 + stop 1。
+        const val DATA_BITS = 8
+        const val UART_FRAME_BITS = 1 + DATA_BITS + 1
+
+        // bitPattern でストップビットを立てる位置(最後のビット)。
+        const val STOP_BIT = 1 shl (UART_FRAME_BITS - 1)
     }
 }
