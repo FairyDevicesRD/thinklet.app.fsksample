@@ -19,6 +19,10 @@ import kotlinx.coroutines.launch
 class FskSampleViewModel(application: Application) : AndroidViewModel(application) {
     private val fskPlayer = FskPlayer(application.getSystemService(AudioManager::class.java))
 
+    init {
+        addCloseable(fskPlayer)
+    }
+
     var message by mutableStateOf<String?>(null)
         private set
 
