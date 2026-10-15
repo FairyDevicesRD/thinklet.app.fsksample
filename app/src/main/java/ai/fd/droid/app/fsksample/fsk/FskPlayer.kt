@@ -52,6 +52,13 @@ class FskPlayer(
      */
     private var callbackThread: HandlerThread? = null
 
+    /**
+     * [FskPlayResult.VolumeTooLow] を返したときの元の音量。ユーザーが警告ダイアログで許可すると、
+     * システムが音量を最大にするので、次に送信できたときはこの値に戻す。
+     * [playLock] を持っている間だけ読み書きする。
+     */
+    private var volumeToRestore: Int? = null
+
     /** 再生中に [close] が呼ばれたことを、再生の終わりに伝える。 */
     private val closeRequested = AtomicBoolean(false)
 
@@ -107,18 +114,20 @@ class FskPlayer(
             return playSound(soundData)
         }
         val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        val originalVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val originalVolume = volumeToRestore ?: audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         try {
             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, maxVolume, 0)
             if (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) != maxVolume) {
                 // 安全音量の制限で保留された場合や、音量が固定された端末では反映されない。
                 // FLAG_SHOW_UI を付けて設定し直し、安全音量の警告ダイアログを出してもらう。
                 audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, maxVolume, AudioManager.FLAG_SHOW_UI)
+                volumeToRestore = originalVolume
                 return FskPlayResult.VolumeTooLow
             }
         } catch (e: SecurityException) {
             return FskPlayResult.Failed(e)
         }
+        volumeToRestore = null
         try {
             return playSound(soundData)
         } finally {
