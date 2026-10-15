@@ -13,7 +13,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 
 /**
- * [FskPlayer] を viewModelScope で動かす。画面回転などで Activity が再生成されても
+ * [FskPlayer] を [viewModelScope] で動かす。画面回転などで Activity が再生成されても
  * 送信は途中で切れず、ViewModel が破棄されたときにだけキャンセルされる。
  */
 class FskSampleViewModel(application: Application) : AndroidViewModel(application) {

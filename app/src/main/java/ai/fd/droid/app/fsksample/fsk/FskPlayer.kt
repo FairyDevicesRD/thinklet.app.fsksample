@@ -15,14 +15,16 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * codeをFSK変調した音声として再生するプレイヤー。
+ * code を FSK 変調した音声として再生するプレイヤー。
  *
- * 生成後いつでも [play] を呼べる。同じインスタンスで同時に再生できるのは1つだけで、
- * 再生中の呼び出しは拒否される。使い終わったら [close] で AudioTrack を解放する。
+ * code は受信側に送る 1 バイトの値 (0〜255)。
+ *
+ * 生成後いつでも [play] を呼べる。同じインスタンスで同時に再生できるのは 1 つだけで、
+ * 再生中の呼び出しは拒否される。使い終わったら [close] で [AudioTrack] を解放する。
  * [close] の後も [play] を呼べる。
  *
- * [boostVolume] が true の場合、再生の間だけ STREAM_MUSIC の音量を最大にし、再生後に元の音量へ
- * 戻す。最大にできなかった場合は再生せずに [FskPlayResult.VolumeTooLow] を返す。
+ * [boostVolume] が `true` の場合、再生の間だけ [AudioManager.STREAM_MUSIC] の音量を最大にし、
+ * 再生後に元の音量へ戻す。最大にできなかった場合は再生せずに [FskPlayResult.VolumeTooLow] を返す。
  *
  * [config] で信号のパラメータを指定する。
  */
@@ -34,23 +36,29 @@ class FskPlayer(
     private val playLock = Mutex()
     private val generator = FskSignalGenerator(config)
 
-    // 以下は playLock を持っている間だけ読み書きする。
+    /** 再生に使う [AudioTrack]。[playLock] を持っている間だけ読み書きする。 */
     private var track: AudioTrack? = null
 
-    // track を作ったときの PCM の大きさ(バイト)。config は生成時に固定され、PCM の大きさは
-    // code によらず変わらないので、track はこの大きさの PCM 専用として使い回す。
+    /**
+     * [track] を作ったときの PCM の大きさ (バイト)。[config] は生成時に固定され、PCM の大きさは
+     * code によらず変わらないので、[track] はこの大きさの PCM 専用として使い回す。
+     * [playLock] を持っている間だけ読み書きする。
+     */
     private var trackBufferSize = 0
 
-    // track の再生位置の通知を受け取る専用スレッド。track と同時に作り、同時に止める。
+    /**
+     * [track] の再生位置の通知を受け取る専用スレッド。[track] と同時に作り、同時に止める。
+     * [playLock] を持っている間だけ読み書きする。
+     */
     private var callbackThread: HandlerThread? = null
 
-    // 再生中に close() が呼ばれたことを、再生の終わりに伝える。
+    /** 再生中に [close] が呼ばれたことを、再生の終わりに伝える。 */
     private val closeRequested = AtomicBoolean(false)
 
     /**
-     * [code]をFSK変調して再生し、再生が終わるまで中断する。
+     * [code] を FSK 変調して再生し、再生が終わるまで中断する。
      *
-     * [code]は0〜255で、範囲外の場合は [IllegalArgumentException] を投げる。
+     * [code] は 0〜255 で、範囲外の場合は [IllegalArgumentException] を投げる。
      *
      * この関数はキャンセル可能で、キャンセルされると送信は途中で停止する。
      */
@@ -68,7 +76,7 @@ class FskPlayer(
     }
 
     /**
-     * AudioTrack を解放する。再生中に呼ばれた場合は、再生が終わったときに解放する。
+     * [AudioTrack] を解放する。再生中に呼ばれた場合は、再生が終わったときに解放する。
      */
     override fun close() {
         closeRequested.set(true)
@@ -219,10 +227,10 @@ class FskPlayer(
             .build()
 
     private companion object {
-        // PCM 16bit モノラルの1フレームのバイト数。
+        /** PCM 16bit モノラルの 1 フレームのバイト数。 */
         const val BYTES_PER_FRAME = 2
 
-        // 通知を待つ時間の上限 = 再生時間 + この値。通知が来ない場合に play() が返らなくなるのを防ぐ。
+        /** 通知を待つ時間の上限 = 再生時間 + この値。通知が来ない場合に [play] が返らなくなるのを防ぐ。 */
         const val COMPLETION_TIMEOUT_MARGIN_MS = 1_000L
     }
 }

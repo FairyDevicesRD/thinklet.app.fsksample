@@ -7,15 +7,21 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * 1バイトのcodeをUARTフレーム(start+8bit+stop=10bit)で繰り返したフレームの
- * FSK変調済みPCM(16bit mono)を生成する。
+ * code を FSK 変調した PCM を生成する。
+ *
+ * code は受信側に送る 1 バイトの値 (0〜255)。UART フレーム (スタートビット 1 + データ 8 ビット +
+ * ストップビット 1、データは下位ビットから) にして、[FskConfig.frameRepeatCount] 回繰り返す。
  */
 class FskSignalGenerator(private val config: FskConfig = FskConfig()) {
 
     /**
-     * [code]をFSK変調したPCMを生成する。
+     * [code] を FSK 変調した PCM を生成する。
      *
-     * [code]は0〜255で、範囲外の場合は [IllegalArgumentException] を投げる。
+     * 戻り値は 16bit 符号付きリトルエンディアン・モノラル・サンプリング周波数 [FskConfig.sampleRate]
+     * の PCM。先頭に [FskConfig.preCarrierMillis] のキャリアがあり、その後に UART フレームが
+     * [FskConfig.frameRepeatCount] 回続く。
+     *
+     * [code] は 0〜255 で、範囲外の場合は [IllegalArgumentException] を投げる。
      */
     fun generate(code: Int): ByteArray {
         require(code in 0..255) { "code must be 0..255 (was $code)" }
@@ -52,11 +58,13 @@ class FskSignalGenerator(private val config: FskConfig = FskConfig()) {
     }
 
     private companion object {
-        // UARTフレームの構成。start 1 + data 8 + stop 1。
+        /** UART フレームのデータビット数。 */
         const val DATA_BITS = 8
+
+        /** UART フレームのビット数。スタートビット 1 + データ [DATA_BITS] + ストップビット 1。 */
         const val UART_FRAME_BITS = 1 + DATA_BITS + 1
 
-        // bitPattern でストップビットを立てる位置(最後のビット)。
+        /** `bitPattern` のストップビット (最後のビット) を立てるための値。 */
         const val STOP_BIT = 1 shl (UART_FRAME_BITS - 1)
     }
 }

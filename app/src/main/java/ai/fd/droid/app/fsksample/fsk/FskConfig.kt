@@ -5,16 +5,19 @@ package ai.fd.droid.app.fsksample.fsk
  *
  * [baudRate]・[highFrequencyHz]・[lowFrequencyHz]・[frameRepeatCount] は、受信側と一致させる
  * 必要がある。[sampleRate] と [preCarrierMillis] は一致させる必要はないが、[preCarrierMillis] は
- * 受信側が安定するのに足りる長さが必要。
+ * 受信側が安定するのに足りる長さが必要。各プロパティの条件を満たさない値を渡すと
+ * [IllegalArgumentException] を投げる。
  *
- * @property sampleRate PCM のサンプリング周波数 (Hz)。[baudRate] で割り切れる必要がある。
- *   割り切れないと1ビットあたりのサンプル数が切り捨てられ、実際のボーレートがずれるため。
- * @property baudRate ボーレート (bps)。
- * @property highFrequencyHz ビット1のトーンの周波数 (Hz)。ストップビットとキャリアもこの周波数。
- * @property lowFrequencyHz ビット0のトーンの周波数 (Hz)。スタートビットもこの周波数。
- * @property frameRepeatCount 1つのcodeにつき、UARTフレームを連続で送る回数。受信側の多数決の
- *   単位と一致させる必要がある。
- * @property preCarrierMillis データ前のキャリアの長さ (ms)。受信側の復調器がデータ開始前に
+ * @property sampleRate PCM のサンプリング周波数 (Hz)。正の値で、[baudRate] で割り切れる必要がある。
+ *   割り切れないと 1 ビットあたりのサンプル数が切り捨てられ、実際のボーレートがずれる。
+ * @property baudRate ボーレート (bps)。正の値。
+ * @property highFrequencyHz ビット 1 のトーンの周波数 (Hz)。ストップビットとキャリアもこの周波数。
+ *   [lowFrequencyHz] と異なる値で、[sampleRate] の半分 (ナイキスト周波数) 未満である必要がある。
+ * @property lowFrequencyHz ビット 0 のトーンの周波数 (Hz)。スタートビットもこの周波数。
+ *   [sampleRate] の半分 (ナイキスト周波数) 未満である必要がある。
+ * @property frameRepeatCount 1 つの code につき、UART フレームを連続で送る回数。1 以上。
+ *   受信側の多数決の単位と一致させる必要がある。
+ * @property preCarrierMillis データ前のキャリアの長さ (ms)。0 以上。受信側の復調器がデータ開始前に
  *   安定するための区間。
  */
 data class FskConfig(
