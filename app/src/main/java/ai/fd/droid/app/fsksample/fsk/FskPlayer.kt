@@ -13,7 +13,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.roundToInt
 
 /**
  * codeをFSK変調した音声として再生するプレイヤー。
@@ -22,8 +21,8 @@ import kotlin.math.roundToInt
  * 再生中の呼び出しは拒否される。使い終わったら [close] で AudioTrack を解放する。
  * [close] の後も [play] を呼べる。
  *
- * [boostVolume] が true の場合、再生のたびに STREAM_MUSIC の音量を最大に設定する。
- * 再生後に元の音量へは戻さない。
+ * [boostVolume] が true の場合、再生の間だけ STREAM_MUSIC の音量を最大にし、再生後に元の音量へ
+ * 戻す。最大にできなかった場合は再生せずに [FskPlayResult.VolumeTooLow] を返す。
  *
  * [config] で信号のパラメータを指定する。
  */
@@ -96,15 +95,30 @@ class FskPlayer(
 
     private suspend fun playInternal(code: Int): FskPlayResult {
         val soundData = generator.generate(code)
-        if (boostVolume) {
-            val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            val targetVolume = (maxVolume * VOLUME_RATIO).roundToInt().coerceIn(0, maxVolume)
-            try {
-                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
-            } catch (e: SecurityException) {
-                return FskPlayResult.Failed(e)
-            }
+        if (!boostVolume) {
+            return playSound(soundData)
         }
+        val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val originalVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        try {
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, maxVolume, 0)
+            if (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) != maxVolume) {
+                // 安全音量の制限で保留された場合や、音量が固定された端末では反映されない。
+                // FLAG_SHOW_UI を付けて設定し直し、安全音量の警告ダイアログを出してもらう。
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, maxVolume, AudioManager.FLAG_SHOW_UI)
+                return FskPlayResult.VolumeTooLow
+            }
+        } catch (e: SecurityException) {
+            return FskPlayResult.Failed(e)
+        }
+        try {
+            return playSound(soundData)
+        } finally {
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, originalVolume, 0)
+        }
+    }
+
+    private suspend fun playSound(soundData: ByteArray): FskPlayResult {
         val audioTrack =
             track
                 ?: try {
@@ -210,8 +224,5 @@ class FskPlayer(
 
         // 通知を待つ時間の上限 = 再生時間 + この値。通知が来ない場合に play() が返らなくなるのを防ぐ。
         const val COMPLETION_TIMEOUT_MARGIN_MS = 1_000L
-
-        // 最大音量の何倍で送信するか。
-        const val VOLUME_RATIO = 1.0
     }
 }

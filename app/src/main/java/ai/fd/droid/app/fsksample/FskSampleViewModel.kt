@@ -32,6 +32,10 @@ class FskSampleViewModel(application: Application) : AndroidViewModel(applicatio
                 when (val result = fskPlayer.play(code)) {
                     FskPlayResult.Played -> null
                     FskPlayResult.Busy -> "再生中です"
+                    FskPlayResult.VolumeTooLow -> {
+                        Log.w(TAG, "Media volume could not be raised to max (code=$code)")
+                        "音量を最大にできませんでした。警告が表示されたら許可して、もう一度送信してください"
+                    }
                     is FskPlayResult.Failed -> {
                         Log.e(TAG, "Failed to play FSK sound (code=$code)", result.cause)
                         "送信に失敗しました"

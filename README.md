@@ -33,7 +33,7 @@ FSKは、送りたいビットを電圧レベルではなく2種類の周波数(
 - 周波数: HIGH=7350Hz(bit=1) / LOW=4900Hz(bit=0)
 - 1つのcodeにつき、10bitのUARTフレームを5回連続で送信する
 - 各送信の前にキャリア(HIGH周波数の無変調区間)を40ms付与する。受信側の復調器がデータ開始前に安定するための区間
-- 端末のメディア音量は最大に設定したうえで送信する
+- 端末のメディア音量は送信中だけ最大に設定する(送信後は元の音量に戻す)
 
 実装は [FskSignalGenerator.kt](app/src/main/java/ai/fd/droid/app/fsksample/fsk/FskSignalGenerator.kt) を参照。
 
