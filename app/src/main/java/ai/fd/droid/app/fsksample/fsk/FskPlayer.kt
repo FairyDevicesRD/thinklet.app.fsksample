@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * [boostVolume] が `true` の場合、再生の間だけ [AudioManager.STREAM_MUSIC] の音量を最大にし、
  * 再生後に元の音量へ戻す。最大にできなかった場合は再生せずに [FskPlayResult.VolumeTooLow] を返す。
+ * 端末の音量が固定されている場合は、音量を変えずに再生して [FskPlayResult.PlayedAtFixedVolume] を返す。
  *
  * [config] で信号のパラメータを指定する。
  */
@@ -113,12 +114,18 @@ class FskPlayer(
         if (!boostVolume) {
             return playSound(soundData)
         }
+        if (audioManager.isVolumeFixed) {
+            return when (val result = playSound(soundData)) {
+                FskPlayResult.Played -> FskPlayResult.PlayedAtFixedVolume
+                else -> result
+            }
+        }
         val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val originalVolume = volumeToRestore ?: audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         try {
             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, maxVolume, 0)
             if (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) != maxVolume) {
-                // 安全音量の制限で保留された場合や、音量が固定された端末では反映されない。
+                // 安全音量の制限で保留された場合は反映されない。
                 // FLAG_SHOW_UI を付けて設定し直し、安全音量の警告ダイアログを出してもらう。
                 audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, maxVolume, AudioManager.FLAG_SHOW_UI)
                 volumeToRestore = originalVolume

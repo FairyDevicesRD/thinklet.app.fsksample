@@ -31,6 +31,10 @@ class FskSampleViewModel(application: Application) : AndroidViewModel(applicatio
             message =
                 when (val result = fskPlayer.play(code)) {
                     FskPlayResult.Played -> null
+                    FskPlayResult.PlayedAtFixedVolume -> {
+                        Log.w(TAG, "Played at fixed volume; media volume could not be raised (code=$code)")
+                        "送信しました。ただし端末の音量が固定されているため、最大音量にできませんでした"
+                    }
                     FskPlayResult.Busy -> "再生中です"
                     FskPlayResult.VolumeTooLow -> {
                         Log.w(TAG, "Media volume could not be raised to max (code=$code)")

@@ -5,6 +5,12 @@ sealed interface FskPlayResult {
     /** 再生した。 */
     data object Played : FskPlayResult
 
+    /**
+     * 再生した。ただし端末の音量が固定されているため、メディア音量を最大にできなかった。
+     * 出力が受信に十分な音量かどうかは端末によって異なる。
+     */
+    data object PlayedAtFixedVolume : FskPlayResult
+
     /** 既に再生中だったため、再生しなかった。 */
     data object Busy : FskPlayResult
 
