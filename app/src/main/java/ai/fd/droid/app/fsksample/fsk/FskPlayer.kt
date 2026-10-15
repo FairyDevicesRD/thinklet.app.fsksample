@@ -4,10 +4,14 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.os.Handler
+import android.os.HandlerThread
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
@@ -31,12 +35,15 @@ class FskPlayer(
     private val playLock = Mutex()
     private val generator = FskSignalGenerator(config)
 
-    // 以下の2つは playLock を持っている間だけ読み書きする。
+    // 以下は playLock を持っている間だけ読み書きする。
     private var track: AudioTrack? = null
 
     // track を作ったときの PCM の大きさ(バイト)。config は生成時に固定され、PCM の大きさは
     // code によらず変わらないので、track はこの大きさの PCM 専用として使い回す。
     private var trackBufferSize = 0
+
+    // track の再生位置の通知を受け取る専用スレッド。track と同時に作り、同時に止める。
+    private var callbackThread: HandlerThread? = null
 
     // 再生中に close() が呼ばれたことを、再生の終わりに伝える。
     private val closeRequested = AtomicBoolean(false)
@@ -83,6 +90,8 @@ class FskPlayer(
     private fun discardTrack() {
         track?.release()
         track = null
+        callbackThread?.quitSafely()
+        callbackThread = null
     }
 
     private suspend fun playInternal(code: Int): FskPlayResult {
@@ -102,6 +111,7 @@ class FskPlayer(
                     createTrack(soundData.size).also {
                         track = it
                         trackBufferSize = soundData.size
+                        callbackThread = HandlerThread("FskMarker").apply { start() }
                     }
                 } catch (e: UnsupportedOperationException) {
                     return FskPlayResult.Failed(e)
@@ -109,6 +119,8 @@ class FskPlayer(
         check(soundData.size == trackBufferSize) {
             "PCM size changed from $trackBufferSize to ${soundData.size} bytes"
         }
+        val totalFrames = soundData.size / BYTES_PER_FRAME
+        val endReached = CompletableDeferred<Unit>()
         try {
             // 前回の再生は finally で止めているので、ここでは止まっているか作ったばかり。
             // データを入れ替え、再生位置を先頭に戻してから再生する。
@@ -126,24 +138,48 @@ class FskPlayer(
                     IllegalStateException("AudioTrack.reloadStaticData() returned $reloaded")
                 )
             }
+            // 最後のフレームまで再生したら通知を受ける。マーカーは再生のたびに設定し直す。
+            audioTrack.setPlaybackPositionUpdateListener(
+                object : AudioTrack.OnPlaybackPositionUpdateListener {
+                    override fun onMarkerReached(track: AudioTrack) {
+                        endReached.complete(Unit)
+                    }
+
+                    override fun onPeriodicNotification(track: AudioTrack) = Unit
+                },
+                Handler(checkNotNull(callbackThread).looper),
+            )
+            val markerSet = audioTrack.setNotificationMarkerPosition(totalFrames)
+            if (markerSet != AudioTrack.SUCCESS) {
+                discardTrack()
+                return FskPlayResult.Failed(
+                    IllegalStateException("AudioTrack.setNotificationMarkerPosition() returned $markerSet")
+                )
+            }
             audioTrack.play()
         } catch (e: IllegalStateException) {
             discardTrack()
             return FskPlayResult.Failed(e)
         }
-        try {
-            // 再生完了まで待つ。durationMsは推定値でしかなくオーディオHAL側の出力開始遅延を
-            // 考慮していないため、安全マージンを載せて確実に再生完了してから次のplay()を
-            // 受け付けるようにする。
-            val durationMs = soundData.size / 2L * 1000L / config.sampleRate
-            delay(durationMs + PLAYBACK_MARGIN_MS)
-        } finally {
-            // キャンセルされた場合は、ここで音を止める。
+        // 通知が来ない場合に備えた待ち時間の上限。
+        val timeoutMs = totalFrames * 1000L / config.sampleRate + COMPLETION_TIMEOUT_MARGIN_MS
+        val completed =
             try {
-                audioTrack.stop()
-            } catch (e: IllegalStateException) {
-                discardTrack()
+                withTimeoutOrNull(timeoutMs) { endReached.await() } != null
+            } finally {
+                // 完了・タイムアウト・キャンセルのどの場合も、通知を外して再生を止める。
+                audioTrack.setPlaybackPositionUpdateListener(null)
+                try {
+                    audioTrack.stop()
+                } catch (e: IllegalStateException) {
+                    discardTrack()
+                }
             }
+        if (!completed) {
+            discardTrack()
+            return FskPlayResult.Failed(
+                TimeoutException("playback did not reach the end within $timeoutMs ms")
+            )
         }
         return FskPlayResult.Played
     }
@@ -169,8 +205,11 @@ class FskPlayer(
             .build()
 
     private companion object {
-        // 再生完了の推定に対する安全マージン。オーディオHAL側の出力開始遅延を吸収する。
-        const val PLAYBACK_MARGIN_MS = 150L
+        // PCM 16bit モノラルの1フレームのバイト数。
+        const val BYTES_PER_FRAME = 2
+
+        // 通知を待つ時間の上限 = 再生時間 + この値。通知が来ない場合に play() が返らなくなるのを防ぐ。
+        const val COMPLETION_TIMEOUT_MARGIN_MS = 1_000L
 
         // 最大音量の何倍で送信するか。
         const val VOLUME_RATIO = 1.0
