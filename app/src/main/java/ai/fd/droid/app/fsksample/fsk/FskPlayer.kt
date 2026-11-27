@@ -33,9 +33,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * FSK 信号は重ねて鳴らすと復調できないため、キューに積まず明示的に拒否する。
  *
  * ## 音量
- * [boostVolume] が `true` の場合、再生前にメディア音量 ([AudioManager.STREAM_MUSIC]) を最大にする。
- * 元の音量には戻さない。連続送信するユースケースで、送信のたびに音量が往復して音量インジケータが
- * 点滅したり切り替えノイズが乗ったりするのを避けるため。
+ * [boostVolume] が `true` の場合、再生前にメディア音量 ([AudioManager.STREAM_MUSIC]) を最大にし、
+ * 再生後に元の音量へ戻す。
  * 最大にできなかった場合も再生は行い、[FskPlayResult.PlayedBelowMaxVolume] で実際の音量を伝える。
  *
  * ## スレッド
@@ -43,7 +42,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * [Dispatchers.IO] に切り替えて行う。
  *
  * @param audioManager メディア音量の操作に使う。
- * @param boostVolume `true` なら再生前にメディア音量を最大にする。
+ * @param boostVolume `true` なら再生前にメディア音量を最大にし、再生後に元の音量へ戻す。
  * @param config 送受信で一致させる信号のパラメータ。
  */
 class FskPlayer(
@@ -84,8 +83,13 @@ class FskPlayer(
 
     private suspend fun playExclusively(code: Int): FskPlayResult {
         val pcm = pcmCache[code] ?: generator.generate(code).also { pcmCache[code] = it }
+        val originalVolume = if (boostVolume) audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) else null
         val volume = if (boostVolume) maximizeMediaVolume() else null
-        playOnce(pcm)?.let { return it }
+        try {
+            playOnce(pcm)?.let { return it }
+        } finally {
+            originalVolume?.let { audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0) }
+        }
         return if (volume == null || volume.volume == volume.maxVolume) {
             FskPlayResult.Played
         } else {
@@ -176,8 +180,8 @@ class FskPlayer(
     /**
      * 再生を開始し、再生ヘッドが末尾に到達するまで待つ。
      *
-     * 完了検知は [AudioTrack.setNotificationMarkerPosition] のマーカー通知で行う。これは出力経路の遅延に
-     * 関係なく、実際にデータを出し終えた時点で発火する。
+     * 完了検知は [AudioTrack.setNotificationMarkerPosition] のマーカー通知で行う。マーカーは再生位置が
+     * 末尾に達した時点で発火する。
      *
      * 一部の端末では static モードの末尾マーカーが発火しないことが知られているため、理論上の再生時間に
      * [COMPLETION_TIMEOUT_MARGIN_MILLIS] を足した時間で待ちを打ち切る。打ち切った場合もデータは全量
