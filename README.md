@@ -72,7 +72,7 @@ THINKLETのUSB-Cポートは、充電と有線データ通信を同時には使�
 
 ### アナログ入力段の回路
 
-以下は、参考実装であるArduino Nano受信機のアナログ入力段。[https://arms22.blog91.fc2.com/blog-entry-350.html](https://arms22.blog91.fc2.com/blog-entry-350.html) で紹介されているFSK受信方式を元にしている。
+以下は、参考実装であるArduino Nano受信機のアナログ入力段。
 
 ![アナログ入力段の回路図](docs/receiver-circuit.svg)
 
